@@ -1,0 +1,15 @@
+{
+  "expo": {
+    "name": "ZELQI",
+    "slug": "zelqi",
+    "version": "0.2.0",
+    "orientation": "portrait",
+    "userInterfaceStyle": "dark",
+    "android": {
+      "package": "com.zelqi.app"
+    },
+    "ios": {
+      "bundleIdentifier": "com.zelqi.app"
+    }
+  }
+}

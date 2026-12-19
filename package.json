@@ -1,0 +1,15 @@
+{
+  "name": "zelqi-ai-workspace",
+  "version": "0.4.0",
+  "private": true,
+  "description": "ZELQI AI unified web, desktop and mobile workspace",
+  "scripts": {
+    "dev": "npm --prefix frontend run dev",
+    "build": "npm --prefix frontend run build",
+    "preview": "npm --prefix frontend run preview",
+    "setup:gitbash": "bash scripts/setup-gitbash.sh",
+    "start:gitbash": "bash scripts/run-zelqi.sh",
+    "dev:desktop": "npm --prefix desktop start",
+    "dev:mobile": "npm --prefix mobile start"
+  }
+}
