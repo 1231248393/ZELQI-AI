@@ -53,6 +53,12 @@ Use the package files and component-specific documentation as the source of trut
 
 See [ROADMAP.md](ROADMAP.md) for the staged plan.
 
+## Releases
+
+Published versions and release notes will appear on the [ZELQI AI Releases page](../../releases).
+
+To draft and publish a new release, use [Create a new release](../../releases/new). Create a version tag (for example, `v0.1.0`) only when the corresponding source code has been pushed and reviewed. Include release notes describing the changes, setup requirements, known limitations and checks performed.
+
 ## Contributing
 
 See [CONTRIBUTING.md](CONTRIBUTING.md). Changes should be made on feature branches and submitted through pull requests.
