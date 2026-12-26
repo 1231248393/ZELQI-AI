@@ -1,0 +1,12 @@
+# git ls-files --others --exclude-from=.git/info/exclude
+# Lines that start with '#' are comments.
+# For a project mostly in C, the following would be a good set of
+# exclude patterns (uncomment them if you want to use them):
+# *.[oa]
+# *~
+/.kilo-home/.local/share/kilo/snapshot/610ade67e8dbcd5a195358233847762a304e5c2f/a5b7f8d47a897f7757d774903488e49ca19f3c32/objects/65/f76ad8c8eca1b8badd083af2ac2097b5502edb
+/.kilo-home/.local/share/kilo/snapshot/610ade67e8dbcd5a195358233847762a304e5c2f/a5b7f8d47a897f7757d774903488e49ca19f3c32/objects/bd/f396f85c6ecd5d5f62694312d21faec3b2d07e
+/.kilo-home/.local/share/kilo/snapshot/610ade67e8dbcd5a195358233847762a304e5c2f/a5b7f8d47a897f7757d774903488e49ca19f3c32/objects/d8/a04563d3559061c29425528dd6ee22138b65ca
+/.kilo-home/.local/share/kilo/snapshot/610ade67e8dbcd5a195358233847762a304e5c2f/a5b7f8d47a897f7757d774903488e49ca19f3c32/objects/e8/30e940b81c311dac9c5d60907397bca04c3b2b
+/.kilo-home/.local/share/kilo/snapshot/610ade67e8dbcd5a195358233847762a304e5c2f/a5b7f8d47a897f7757d774903488e49ca19f3c32/objects/pack/pack-936030e66f453a73ca9befdebd65d5fd45bfebce.pack
+/.kilo-home/.local/share/kilo/snapshot/610ade67e8dbcd5a195358233847762a304e5c2f/a5b7f8d47a897f7757d774903488e49ca19f3c32/objects/pack/pack-a90ce8be1455f875e2d056252ffda14822bcd70d.pack
