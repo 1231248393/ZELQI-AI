@@ -9,3 +9,7 @@ class MockProvider(AIProvider):
             "file and restart the backend to enable real AI responses.\n\n"
             f"Your message: {message}"
         )
+
+    async def generate_stream(self, message: str, history=None, system_prompt=None):
+        answer = await self.generate(message, history=history, system_prompt=system_prompt)
+        yield answer

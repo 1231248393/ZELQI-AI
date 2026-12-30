@@ -4,3 +4,4 @@ pydantic
 python-dotenv
 httpx
 python-multipart
+argon2-cffi

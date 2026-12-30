@@ -1,5 +1,7 @@
 from pathlib import Path, PurePosixPath
-from fastapi import APIRouter, HTTPException, UploadFile, File
+from typing import Optional
+from fastapi import APIRouter, HTTPException, Request, UploadFile, File
+from fastapi.responses import StreamingResponse
 from pydantic import BaseModel, Field
 
 from ai.engine import AIEngine
@@ -10,6 +12,7 @@ from ai.agents.coding import CodingAgent
 from tools.registry import TOOLS
 from backend.core.config import APP_NAME, VERSION, UPLOAD_DIR, MAX_UPLOAD_MB, OLLAMA_BASE_URL
 from backend.core.database import connect
+from backend.core import auth
 
 router = APIRouter()
 engine = AIEngine()
@@ -32,12 +35,18 @@ AGENT_PROMPTS = {
 }
 
 
-def recent_history(limit=12):
+def recent_history(limit=12, user_id: Optional[int] = None):
     with connect() as db:
-        rows = db.execute(
-            "SELECT role, content FROM conversations ORDER BY id DESC LIMIT ?",
-            (limit,),
-        ).fetchall()
+        if user_id is not None:
+            rows = db.execute(
+                "SELECT role, content FROM conversations WHERE user_id = ? ORDER BY id DESC LIMIT ?",
+                (user_id, limit),
+            ).fetchall()
+        else:
+            rows = db.execute(
+                "SELECT role, content FROM conversations ORDER BY id DESC LIMIT ?",
+                (limit,),
+            ).fetchall()
     return [dict(row) for row in reversed(rows)]
 
 
@@ -49,6 +58,12 @@ def build_memory_context():
     return "Relevant user-saved memory (use only when relevant):\n" + "\n".join(
         f"- {item}" for item in items
     )
+
+
+async def get_current_user(request: Request):
+    """Optional authentication: returns session info when a valid session cookie exists."""
+    session_id = request.cookies.get("session_id")
+    return auth.validate_session(session_id)
 
 
 @router.get("/health")
@@ -104,37 +119,82 @@ async def ai_models():
 
 
 @router.post("/chat")
-async def chat(request: ChatRequest):
+async def chat(request: Request, chat_request: ChatRequest):
+    current_user = await get_current_user(request)
     try:
-        history = recent_history()
+        history = recent_history(user_id=current_user["user_id"] if current_user else None)
         memory_context = build_memory_context()
         system_prompt = "You are ZELQI, a helpful personal AI assistant."
         if memory_context:
             system_prompt += "\n\n" + memory_context
-        answer = await engine.chat(request.message, history=history, system_prompt=system_prompt)
+        answer = await engine.chat(chat_request.message, history=history, system_prompt=system_prompt)
+        user_id = current_user["user_id"] if current_user else None
         with connect() as db:
             db.executemany(
-                "INSERT INTO conversations (role, content) VALUES (?, ?)",
-                [("user", request.message), ("assistant", answer)],
+                "INSERT INTO conversations (role, content, user_id) VALUES (?, ?, ?)",
+                [("user", chat_request.message, user_id), ("assistant", answer, user_id)],
             )
         return {"response": answer, "mode": engine.status()["mode"]}
     except Exception as exc:
         raise HTTPException(status_code=502, detail=str(exc))
 
 
+@router.post("/chat/stream")
+async def chat_stream(request: Request, chat_request: ChatRequest):
+    current_user = await get_current_user(request)
+    async def event_stream():
+        try:
+            history = recent_history(user_id=current_user["user_id"] if current_user else None)
+            memory_context = build_memory_context()
+            system_prompt = "You are ZELQI, a helpful personal AI assistant."
+            if memory_context:
+                system_prompt += "\n\n" + memory_context
+            collected = []
+            async for chunk in engine.chat_stream(
+                chat_request.message, history=history, system_prompt=system_prompt
+            ):
+                if chunk:
+                    collected.append(chunk)
+                    yield chunk
+            answer = "".join(collected)
+            user_id = current_user["user_id"] if current_user else None
+            with connect() as db:
+                db.executemany(
+                    "INSERT INTO conversations (role, content, user_id) VALUES (?, ?, ?)",
+                    [("user", chat_request.message, user_id), ("assistant", answer, user_id)],
+                )
+        except Exception as exc:
+            yield f"\n[ERROR] {exc}"
+
+    return StreamingResponse(event_stream(), media_type="text/plain")
+
+
 @router.get("/chat/history")
-def chat_history():
+async def chat_history(request: Request):
+    current_user = await get_current_user(request)
+    user_id = current_user["user_id"] if current_user else None
     with connect() as db:
-        rows = db.execute(
-            "SELECT * FROM conversations ORDER BY id"
-        ).fetchall()
+        if user_id is not None:
+            rows = db.execute(
+                "SELECT * FROM conversations WHERE user_id = ? ORDER BY id",
+                (user_id,),
+            ).fetchall()
+        else:
+            rows = db.execute(
+                "SELECT * FROM conversations ORDER BY id"
+            ).fetchall()
     return [dict(row) for row in rows]
 
 
 @router.delete("/chat/history")
-def clear_chat_history():
+async def clear_chat_history(request: Request):
+    current_user = await get_current_user(request)
+    user_id = current_user["user_id"] if current_user else None
     with connect() as db:
-        db.execute("DELETE FROM conversations")
+        if user_id is not None:
+            db.execute("DELETE FROM conversations WHERE user_id = ?", (user_id,))
+        else:
+            db.execute("DELETE FROM conversations")
     return {"status": "cleared"}
 
 

@@ -28,6 +28,16 @@ class AIEngine:
             system_prompt=system_prompt,
         )
 
+    async def chat_stream(self, message: str, history=None, system_prompt=None):
+        if hasattr(self.provider, "generate_stream"):
+            async for chunk in self.provider.generate_stream(
+                message, history=history or [], system_prompt=system_prompt
+            ):
+                yield chunk
+        else:
+            answer = await self.chat(message, history=history, system_prompt=system_prompt)
+            yield answer
+
     def status(self):
         if self.provider_name == "ollama":
             return {

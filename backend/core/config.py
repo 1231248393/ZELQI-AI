@@ -34,3 +34,10 @@ CORS_ORIGINS = _csv_env(
     "CORS_ORIGINS",
     "http://localhost:5173,http://127.0.0.1:5173,http://localhost:3000,http://127.0.0.1:3000",
 )
+
+# ---- authentication ----
+ZELQI_AUTH_ENABLED = os.getenv("ZELQI_AUTH_ENABLED", "true").strip().lower() not in {"0", "false", "no"}
+ZELQI_SESSION_IDLE_MINUTES = max(1, int(os.getenv("ZELQI_SESSION_IDLE_MINUTES", "30")))
+ZELQI_SESSION_ABSOLUTE_HOURS = max(1, int(os.getenv("ZELQI_SESSION_ABSOLUTE_HOURS", "12")))
+ZELQI_BOOTSTRAP_ADMIN_USER = os.getenv("ZELQI_BOOTSTRAP_ADMIN_USER", "").strip().lower()
+ZELQI_BOOTSTRAP_ADMIN_PASSWORD = os.getenv("ZELQI_BOOTSTRAP_ADMIN_PASSWORD", "")
