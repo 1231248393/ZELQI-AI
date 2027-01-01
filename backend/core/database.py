@@ -31,6 +31,14 @@ def initialize_database():
         CREATE TABLE IF NOT EXISTS memories (
             id INTEGER PRIMARY KEY AUTOINCREMENT,
             content TEXT NOT NULL,
-            created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+            created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+            user_id INTEGER
         )
         """)
+        memory_columns = {row[1] for row in db.execute("PRAGMA table_info(memories)")}
+        if "user_id" not in memory_columns:
+            db.execute("ALTER TABLE memories ADD COLUMN user_id INTEGER")
+        db.execute(
+            "CREATE INDEX IF NOT EXISTS idx_memories_user_id "
+            "ON memories (user_id)"
+        )

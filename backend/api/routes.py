@@ -1,3 +1,5 @@
+import time
+from collections import defaultdict
 from pathlib import Path, PurePosixPath
 from typing import Optional
 from fastapi import APIRouter, HTTPException, Request, UploadFile, File
@@ -11,6 +13,7 @@ from ai.agents.writing import WritingAgent
 from ai.agents.coding import CodingAgent
 from tools.registry import TOOLS
 from backend.core.config import APP_NAME, VERSION, UPLOAD_DIR, MAX_UPLOAD_MB, OLLAMA_BASE_URL
+from backend.core import config as settings
 from backend.core.database import connect
 from backend.core import auth
 
@@ -50,8 +53,8 @@ def recent_history(limit=12, user_id: Optional[int] = None):
     return [dict(row) for row in reversed(rows)]
 
 
-def build_memory_context():
-    saved = memory.list()
+def build_memory_context(user_id: int):
+    saved = memory.list(user_id)
     if not saved:
         return ""
     items = [item["content"] for item in saved[:20]]
@@ -60,10 +63,48 @@ def build_memory_context():
     )
 
 
-async def get_current_user(request: Request):
-    """Optional authentication: returns session info when a valid session cookie exists."""
-    session_id = request.cookies.get("session_id")
-    return auth.validate_session(session_id)
+def _bearer_or_api_key(request: Request) -> str | None:
+    header = request.headers.get("authorization", "")
+    if header.lower().startswith("bearer "):
+        return header[7:].strip()
+    return request.headers.get("x-api-key") or None
+
+
+async def get_current_user(request: Request) -> Optional[dict]:
+    """Return the authenticated user from a session cookie or the mobile API token."""
+    user = auth.validate_session(request.cookies.get("session_id"))
+    if user:
+        return user
+    return auth.authenticate_mobile_token(_bearer_or_api_key(request))
+
+
+async def require_user(request: Request) -> dict:
+    user = await get_current_user(request)
+    if not user:
+        raise HTTPException(status_code=401, detail="Authentication required.")
+    return user
+
+
+_chat_attempts: dict[str, list[float]] = defaultdict(list)
+
+
+def _check_chat_rate(request: Request, user_id: int) -> None:
+    now = time.time()
+    ip = request.client.host if request.client else "unknown"
+    limits = (
+        (f"chat:min:{ip}:{user_id}", settings.CHAT_RATE_LIMIT_PER_MINUTE, 60),
+        (f"chat:hour:{ip}:{user_id}", settings.CHAT_RATE_LIMIT_PER_HOUR, 3600),
+    )
+    for key, limit, window in limits:
+        attempts = [t for t in _chat_attempts[key] if now - t < window]
+        if len(attempts) >= limit:
+            retry_after = max(1, int(window - (now - attempts[0])))
+            raise HTTPException(
+                status_code=429,
+                detail="Too many chat requests. Try again later.",
+                headers={"Retry-After": str(retry_after)},
+            )
+        _chat_attempts[key] = attempts + [now]
 
 
 @router.get("/health")
@@ -120,15 +161,16 @@ async def ai_models():
 
 @router.post("/chat")
 async def chat(request: Request, chat_request: ChatRequest):
-    current_user = await get_current_user(request)
+    current_user = await require_user(request)
+    _check_chat_rate(request, current_user["user_id"])
     try:
-        history = recent_history(user_id=current_user["user_id"] if current_user else None)
-        memory_context = build_memory_context()
+        history = recent_history(user_id=current_user["user_id"])
+        memory_context = build_memory_context(current_user["user_id"])
         system_prompt = "You are ZELQI, a helpful personal AI assistant."
         if memory_context:
             system_prompt += "\n\n" + memory_context
         answer = await engine.chat(chat_request.message, history=history, system_prompt=system_prompt)
-        user_id = current_user["user_id"] if current_user else None
+        user_id = current_user["user_id"]
         with connect() as db:
             db.executemany(
                 "INSERT INTO conversations (role, content, user_id) VALUES (?, ?, ?)",
@@ -141,11 +183,14 @@ async def chat(request: Request, chat_request: ChatRequest):
 
 @router.post("/chat/stream")
 async def chat_stream(request: Request, chat_request: ChatRequest):
-    current_user = await get_current_user(request)
+    current_user = await require_user(request)
+    _check_chat_rate(request, current_user["user_id"])
+    user_id = current_user["user_id"]
+
     async def event_stream():
         try:
-            history = recent_history(user_id=current_user["user_id"] if current_user else None)
-            memory_context = build_memory_context()
+            history = recent_history(user_id=user_id)
+            memory_context = build_memory_context(user_id)
             system_prompt = "You are ZELQI, a helpful personal AI assistant."
             if memory_context:
                 system_prompt += "\n\n" + memory_context
@@ -157,7 +202,6 @@ async def chat_stream(request: Request, chat_request: ChatRequest):
                     collected.append(chunk)
                     yield chunk
             answer = "".join(collected)
-            user_id = current_user["user_id"] if current_user else None
             with connect() as db:
                 db.executemany(
                     "INSERT INTO conversations (role, content, user_id) VALUES (?, ?, ?)",
@@ -171,30 +215,21 @@ async def chat_stream(request: Request, chat_request: ChatRequest):
 
 @router.get("/chat/history")
 async def chat_history(request: Request):
-    current_user = await get_current_user(request)
-    user_id = current_user["user_id"] if current_user else None
+    current_user = await require_user(request)
+    user_id = current_user["user_id"]
     with connect() as db:
-        if user_id is not None:
-            rows = db.execute(
-                "SELECT * FROM conversations WHERE user_id = ? ORDER BY id",
-                (user_id,),
-            ).fetchall()
-        else:
-            rows = db.execute(
-                "SELECT * FROM conversations ORDER BY id"
-            ).fetchall()
+        rows = db.execute(
+            "SELECT * FROM conversations WHERE user_id = ? ORDER BY id",
+            (user_id,),
+        ).fetchall()
     return [dict(row) for row in rows]
 
 
 @router.delete("/chat/history")
 async def clear_chat_history(request: Request):
-    current_user = await get_current_user(request)
-    user_id = current_user["user_id"] if current_user else None
+    current_user = await require_user(request)
     with connect() as db:
-        if user_id is not None:
-            db.execute("DELETE FROM conversations WHERE user_id = ?", (user_id,))
-        else:
-            db.execute("DELETE FROM conversations")
+        db.execute("DELETE FROM conversations WHERE user_id = ?", (current_user["user_id"],))
     return {"status": "cleared"}
 
 
@@ -208,20 +243,26 @@ def agents():
 
 
 @router.post("/agents/{agent_id}/run")
-async def run_agent(agent_id: str, request: AgentRequest):
+async def run_agent(agent_id: str, agent_request: AgentRequest, http_request: Request):
+    current_user = await require_user(http_request)
+    _check_chat_rate(http_request, current_user["user_id"])
     prompt = AGENT_PROMPTS.get(agent_id)
     if not prompt:
         raise HTTPException(status_code=404, detail="Unknown agent.")
     try:
         answer = await engine.chat(
-            request.task,
+            agent_request.task,
             history=[],
-            system_prompt=prompt + "\n" + build_memory_context(),
+            system_prompt=prompt + "\n" + build_memory_context(current_user["user_id"]),
         )
+        user_id = current_user["user_id"]
         with connect() as db:
             db.executemany(
-                "INSERT INTO conversations (role, content) VALUES (?, ?)",
-                [("user", f"[{agent_id} agent] {request.task}"), ("assistant", answer)],
+                "INSERT INTO conversations (role, content, user_id) VALUES (?, ?, ?)",
+                [
+                    ("user", f"[{agent_id} agent] {agent_request.task}", user_id),
+                    ("assistant", answer, user_id),
+                ],
             )
         return {"agent": agent_id, "response": answer, "mode": engine.status()["mode"]}
     except Exception as exc:
@@ -234,25 +275,29 @@ def list_tools():
 
 
 @router.get("/memory")
-def get_memory():
-    return memory.list()
+async def get_memory(http_request: Request):
+    current_user = await require_user(http_request)
+    return memory.list(current_user["user_id"])
 
 
 @router.post("/memory")
-def save_memory(request: MemoryRequest):
-    memory.save(request.content)
+async def save_memory(memory_request: MemoryRequest, http_request: Request):
+    current_user = await require_user(http_request)
+    memory.save(memory_request.content, current_user["user_id"])
     return {"status": "saved"}
 
 
 @router.delete("/memory/{memory_id}")
-def delete_memory(memory_id: int):
-    if not memory.delete(memory_id):
+async def delete_memory(memory_id: int, http_request: Request):
+    current_user = await require_user(http_request)
+    if not memory.delete(memory_id, current_user["user_id"]):
         raise HTTPException(status_code=404, detail="Memory not found")
     return {"status": "deleted"}
 
 
 @router.post("/files/upload")
-async def upload_file(file: UploadFile = File(...)):
+async def upload_file(http_request: Request, file: UploadFile = File(...)):
+    await require_user(http_request)
     upload_root = Path(UPLOAD_DIR)
     upload_root.mkdir(parents=True, exist_ok=True)
     original_name = (file.filename or "upload").replace("\\", "/")

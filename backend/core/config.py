@@ -40,4 +40,12 @@ ZELQI_AUTH_ENABLED = os.getenv("ZELQI_AUTH_ENABLED", "true").strip().lower() not
 ZELQI_SESSION_IDLE_MINUTES = max(1, int(os.getenv("ZELQI_SESSION_IDLE_MINUTES", "30")))
 ZELQI_SESSION_ABSOLUTE_HOURS = max(1, int(os.getenv("ZELQI_SESSION_ABSOLUTE_HOURS", "12")))
 ZELQI_BOOTSTRAP_ADMIN_USER = os.getenv("ZELQI_BOOTSTRAP_ADMIN_USER", "").strip().lower()
-ZELQI_BOOTSTRAP_ADMIN_PASSWORD = os.getenv("ZELQI_BOOTSTRAP_ADMIN_PASSWORD", "")
+ZELQI_BOOTSTRAP_ADMIN_PASSWORD = os.getenv("ZELQI_BOOTSTRAP_ADMIN_PASSWORD", "").strip()
+
+# ---- mobile API access / abuse protection ----
+# Static bearer token for the mobile client. When set, requests presenting it
+# (Authorization: Bearer or X-API-Key) are authenticated as the dedicated
+# "mobile" user. Leave empty to require session cookies only.
+MOBILE_API_TOKEN = os.getenv("MOBILE_API_TOKEN", "").strip()
+CHAT_RATE_LIMIT_PER_MINUTE = max(1, int(os.getenv("CHAT_RATE_LIMIT_PER_MINUTE", "20")))
+CHAT_RATE_LIMIT_PER_HOUR = max(1, int(os.getenv("CHAT_RATE_LIMIT_PER_HOUR", "100")))

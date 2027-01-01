@@ -162,3 +162,25 @@ def bootstrap_admin(username: str, password: str) -> int | None:
     if get_user(username):
         return get_user(username)["id"]
     return create_user(username, password, role="admin")
+
+
+def get_or_create_mobile_user() -> dict:
+    """Dedicated account used when a request presents MOBILE_API_TOKEN."""
+    user = get_user("mobile")
+    if user:
+        return user
+    create_user("mobile", secrets.token_urlsafe(32), role="user")
+    return get_user("mobile")
+
+
+def authenticate_mobile_token(token: str | None) -> dict | None:
+    if not token or not settings.MOBILE_API_TOKEN:
+        return None
+    if not secrets.compare_digest(token, settings.MOBILE_API_TOKEN):
+        return None
+    user = get_or_create_mobile_user()
+    return {
+        "user_id": user["id"],
+        "username": user["username"],
+        "role": user["role"],
+    }

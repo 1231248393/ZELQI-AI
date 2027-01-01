@@ -9,7 +9,9 @@ from ai.providers.mock import MockProvider
 def client(monkeypatch):
     # Tests use a deterministic fake provider; production defaults remain local Ollama.
     monkeypatch.setattr(engine, "provider", MockProvider())
-    with TestClient(app) as test_client:
+    with TestClient(
+        app, headers={"Authorization": "Bearer test-mobile-token"}
+    ) as test_client:
         yield test_client
 
 
@@ -151,3 +153,57 @@ def test_authenticated_user_isolation(client):
     assert "Bob's private note." in bob_history
     assert "Bob's private note." not in alice_history
     monkeypatch.undo()
+
+
+# ---------- security / abuse protection ----------
+
+def test_protected_endpoints_require_auth():
+    with TestClient(app) as anon:
+        assert anon.post("/api/chat", json={"message": "hello"}).status_code == 401
+        assert anon.post("/api/chat/stream", json={"message": "hello"}).status_code == 401
+        assert anon.get("/api/chat/history").status_code == 401
+        assert anon.delete("/api/chat/history").status_code == 401
+        assert anon.get("/api/memory").status_code == 401
+        assert anon.post("/api/memory", json={"content": "secret"}).status_code == 401
+        assert anon.delete("/api/memory/1").status_code == 401
+        assert anon.post("/api/agents/coding/run", json={"task": "hello"}).status_code == 401
+        upload = anon.post("/api/files/upload", files={"file": ("x.txt", b"x")})
+        assert upload.status_code == 401
+
+
+def test_public_endpoints_do_not_require_auth():
+    with TestClient(app) as anon:
+        assert anon.get("/api/health").status_code == 200
+        assert anon.get("/api/tools").status_code == 200
+        assert anon.get("/api/agents").status_code == 200
+
+
+def test_mobile_token_authenticates_and_scopes_history(client):
+    response = client.post("/api/chat", json={"message": "Mobile token check."})
+    assert response.status_code == 200
+    history = client.get("/api/chat/history").json()
+    assert any(row["content"] == "Mobile token check." for row in history)
+
+
+def test_chat_rate_limiting(client):
+    results = [
+        client.post("/api/chat", json={"message": f"rate limit probe {i}"})
+        for i in range(10)
+    ]
+    assert any(r.status_code == 429 for r in results)
+    assert results[-1].status_code == 429
+
+
+def test_memory_is_per_user(client):
+    other = TestClient(app)
+    _login(other, "memory_other", "password123")
+
+    client.post("/api/memory", json={"content": "mobile memory"})
+    other.post("/api/memory", json={"content": "other memory"})
+
+    mobile_contents = [m["content"] for m in client.get("/api/memory").json()]
+    other_contents = [m["content"] for m in other.get("/api/memory").json()]
+    assert "mobile memory" in mobile_contents
+    assert "mobile memory" not in other_contents
+    assert "other memory" in other_contents
+    assert "other memory" not in mobile_contents
