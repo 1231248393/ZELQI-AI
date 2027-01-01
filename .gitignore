@@ -1,0 +1,19 @@
+# Logs
+*.log
+# Environment files (keep .env.example)
+.env
+.env.local
+# Python
+__pycache__/
+*.pyc
+# Node / Expo
+node_modules/
+# Local database and backups
+database/
+*.bak
+# Expo artifacts
+mobile/expo-*.log
+mobile/zelqi-qr.png
+mobile/expo-config.err
+mobile/expo-config.out
+tmp-*
