@@ -1,0 +1,12 @@
+.venv/
+venv/
+__pycache__/
+*.pyc
+.env
+node_modules/
+dist/
+build/
+.expo/
+*.db
+storage/uploads/*
+storage/logs/*

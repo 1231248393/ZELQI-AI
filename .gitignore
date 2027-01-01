@@ -1,0 +1,28 @@
+.env
+.env.*
+!.env.example
+node_modules/
+.venv/
+venv/
+__pycache__/
+*.pyc
+dist/
+build/
+.next/
+.cache/
+coverage/
+.idea/
+.vscode/
+.DS_Store
+Thumbs.db
+*.log
+
+# Local databases (chat history stays in the working file only, not in Git)
+database/*.db
+database/*.db-journal
+database/*.db-wal
+database/*.db-shm
+
+# Local backups may contain chat history
+storage/backups/
+*.bak
