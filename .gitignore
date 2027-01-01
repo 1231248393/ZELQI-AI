@@ -16,3 +16,9 @@ coverage/
 .DS_Store
 Thumbs.db
 *.log
+
+# Local databases (chat history stays in the working file only, not in Git)
+database/*.db
+database/*.db-journal
+database/*.db-wal
+database/*.db-shm
