@@ -15,9 +15,18 @@ def initialize_database():
             id INTEGER PRIMARY KEY AUTOINCREMENT,
             role TEXT NOT NULL,
             content TEXT NOT NULL,
-            created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+            created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+            user_id INTEGER
         )
         """)
+        # Migrate databases created before the optional user_id column existed.
+        columns = {row[1] for row in db.execute("PRAGMA table_info(conversations)")}
+        if "user_id" not in columns:
+            db.execute("ALTER TABLE conversations ADD COLUMN user_id INTEGER")
+        db.execute(
+            "CREATE INDEX IF NOT EXISTS idx_conversations_user_id "
+            "ON conversations (user_id)"
+        )
         db.execute("""
         CREATE TABLE IF NOT EXISTS memories (
             id INTEGER PRIMARY KEY AUTOINCREMENT,
