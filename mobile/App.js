@@ -25,6 +25,9 @@ export default function App() {
   // API
   const [apiBaseUrl, setApiBaseUrl] = useState(DEFAULT_API_BASE_URL);
   const [apiInput, setApiInput] = useState(DEFAULT_API_BASE_URL);
+  const [apiToken, setApiToken] = useState("");
+  const [apiTokenInput, setApiTokenInput] = useState("");
+  const [authRequired, setAuthRequired] = useState(false);
   const [online, setOnline] = useState(null);         // null = not checked yet
   const [statusMessage, setStatusMessage] = useState("Tap Connect to check the backend");
 
@@ -47,10 +50,12 @@ export default function App() {
   const fetchJson = useCallback(async (path, options = {}) => {
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(), REQUEST_TIMEOUT_MS);
+    const headers = { "Content-Type": "application/json", ...options.headers };
+    if (apiToken) headers.Authorization = `Bearer ${apiToken}`;
     try {
       const res = await fetch(`${API}${path}`, {
         ...options,
-        headers: { "Content-Type": "application/json", ...options.headers },
+        headers,
         signal: controller.signal,
       });
       let data = null;
@@ -58,13 +63,15 @@ export default function App() {
         data = await res.json();
       }
       if (!res.ok) {
-        throw new Error(data && data.detail ? data.detail : `HTTP ${res.status}`);
+        const error = new Error(data && data.detail ? data.detail : `HTTP ${res.status}`);
+        error.status = res.status;
+        throw error;
       }
       return data;
     } finally {
       clearTimeout(timer);
     }
-  }, [API]);
+  }, [API, apiToken]);
 
   const testConnection = useCallback(async () => {
     setStatusMessage("Checking backend…");
@@ -83,6 +90,7 @@ export default function App() {
       const rows = await fetchJson("/chat/history");
       const list = Array.isArray(rows) ? rows : [];
       setHistory(list);
+      setAuthRequired(false);
       setMessages(
         list.map(item => ({
           role: item.role,
@@ -92,6 +100,11 @@ export default function App() {
         }))
       );
     } catch (err) {
+      if (err && err.status === 401) {
+        setAuthRequired(true);
+        setHistory([]);
+        return;
+      }
       // History being unavailable is not fatal; keep the current chat.
       setHistory([]);
     }
@@ -122,6 +135,7 @@ export default function App() {
         created_at: new Date().toISOString(),
       }]);
     } catch (err) {
+      if (err && err.status === 401) setAuthRequired(true);
       setMessages(old => [...old, {
         role: "system",
         content: err.message,
@@ -142,16 +156,21 @@ export default function App() {
 
   const saveApi = useCallback(() => {
     const url = (apiInput || "").trim().replace(/\/$/, "");
+    const token = apiTokenInput.trim();
     if (!url) {
       setStatusMessage("Enter a valid API base URL");
       return;
     }
     setApiBaseUrl(url);
     setApiInput(url);
+    if (token) {
+      setApiToken(token);
+      setAuthRequired(false);
+    }
     setStatusMessage("Saved — testing connection…");
     testConnection();
     if (online) loadHistory();
-  }, [apiInput, online, testConnection, loadHistory]);
+  }, [apiInput, apiTokenInput, online, testConnection, loadHistory]);
 
   // ---------------------------------------------------------------------------
   // Lifecycle
@@ -280,6 +299,16 @@ export default function App() {
             contentContainerStyle={styles.chatContent}
             keyboardShouldPersistTaps="handled"
           >
+            {authRequired && (
+              <View style={styles.authBanner}>
+                <Text style={styles.authBannerText}>
+                  Authentication required. Add your mobile API token in Settings, then save & connect.
+                </Text>
+                <TouchableOpacity onPress={() => setScreen("settings")}>
+                  <Text style={styles.authBannerLink}>Open Settings</Text>
+                </TouchableOpacity>
+              </View>
+            )}
             {messages.length === 0 ? (
               <View style={styles.welcome}>
                 <View style={styles.heroIcon}>
@@ -357,6 +386,17 @@ export default function App() {
                 placeholderTextColor="#7f8798"
                 style={styles.settingsInput}
                 autoCapitalize="none"
+                spellCheck={false}
+              />
+              <Text style={[styles.settingsLabel, { marginTop: 4 }]}>API TOKEN</Text>
+              <TextInput
+                value={apiTokenInput}
+                onChangeText={setApiTokenInput}
+                placeholder="Mobile API token from backend .env"
+                placeholderTextColor="#7f8798"
+                style={styles.settingsInput}
+                autoCapitalize="none"
+                secureTextEntry
                 spellCheck={false}
               />
               <View style={styles.settingsRow}>
@@ -612,6 +652,10 @@ const styles = StyleSheet.create({
   settingsDivider: { height: 1, backgroundColor: "#242b37", marginVertical: 6 },
   settingsFooter: { marginHorizontal: 16, marginTop: 8 },
   settingsFooterText: { color: "#70798a", fontSize: 9, lineHeight: 15, marginBottom: 6 },
+
+  authBanner: { backgroundColor: "#2a2036", borderWidth: 1, borderColor: "#6b4f9e", borderRadius: 12, padding: 14, marginBottom: 14 },
+  authBannerText: { color: "#e6e8ef", fontSize: 12, lineHeight: 18 },
+  authBannerLink: { color: "#c4b0fd", fontSize: 12, fontWeight: "700", marginTop: 8 },
 
   loading: { flexDirection: "row", alignItems: "center", padding: 12 },
   loadingText: { color: "#9da5b4", fontSize: 11, marginLeft: 9 },
