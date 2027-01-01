@@ -22,3 +22,7 @@ database/*.db
 database/*.db-journal
 database/*.db-wal
 database/*.db-shm
+
+# Local backups may contain chat history
+storage/backups/
+*.bak
