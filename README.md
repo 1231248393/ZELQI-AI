@@ -138,3 +138,19 @@ See `docs/WINDOWS-SETUP.md`, `docs/GIT-BASH-SETUP.md`, `docs/CHANGELOG-REPAIRED.
 ZELQI defaults to local Ollama inference (`AI_PROVIDER=ollama`, `AI_MODEL=qwen3:1.7b`). The launcher migrates older `.env` files that still select `mock`, checks the Ollama service, downloads the configured model if it is missing, and starts the API and web app. Provider/model selection is stored in `.env` and persists across restarts. Install Ollama once from https://ollama.com/download.
 
 Run from PyCharm Git Bash: `bash scripts/setup-gitbash.sh`, then `bash scripts/run-zelqi.sh`. No hosted AI API key is required for local inference. If Ollama is unavailable, the launcher shows an actionable error instead of silently falling back to demo responses.
+
+## Team collaboration
+
+For two or more contributors working concurrently, follow the [team collaboration guide](docs/COLLABORATION.md). Use individual branches and pull requests; do not commit directly to `main`.
+
+## Contributing
+
+See [CONTRIBUTING.md](CONTRIBUTING.md). Changes should be made on feature branches and submitted through pull requests.
+
+## Issues and feedback
+
+Use [GitHub Issues](../../issues) to report bugs, propose features, and track work. Include reproduction steps, expected behaviour, actual behaviour, logs with secrets removed, and environment details when reporting a bug.
+
+## License
+
+No license has been selected yet. Until a license is added, all rights are reserved by the copyright holder; public visibility does not automatically grant permission to reuse the code.
